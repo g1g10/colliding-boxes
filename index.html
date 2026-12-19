@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colliding Boxes</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const boxes = [];
+function addBox(x, y) {
+  const size = 24 + Math.random() * 36;
+  const angle = Math.random() * Math.PI * 2;
+  const speed = 60 + Math.random() * 140;
+  boxes.push({
+    x: x ?? size + Math.random() * (W - 2 * size),
+    y: y ?? size + Math.random() * (H - 2 * size),
+    w: size, h: size,
+    vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+    color: `hsl(${Math.random() * 360}, 80%, 60%)`,
+  });
+}
+for (let i = 0; i < 14; i++) addBox();
+canvas.addEventListener('pointerdown', e => addBox(e.clientX, e.clientY));
+
+function collide(a, b) {
+  const dx = (b.x + b.w / 2) - (a.x + a.w / 2);
+  const dy = (b.y + b.h / 2) - (a.y + a.h / 2);
+  const ox = (a.w + b.w) / 2 - Math.abs(dx);
+  const oy = (a.h + b.h) / 2 - Math.abs(dy);
+  if (ox <= 0 || oy <= 0) return;
+
+  const ma = a.w * a.h, mb = b.w * b.h;
+  let nx = 0, ny = 0;
+  if (ox < oy) { nx = Math.sign(dx) || 1; } else { ny = Math.sign(dy) || 1; }
+
+  // separate along the axis of least penetration
+  const push = nx ? ox : oy;
+  a.x -= nx * push * mb / (ma + mb); a.y -= ny * push * mb / (ma + mb);
+  b.x += nx * push * ma / (ma + mb); b.y += ny * push * ma / (ma + mb);
+
+  // elastic impulse along the normal
+  const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (rv > 0) return;
+  const j = -2 * rv / (1 / ma + 1 / mb);
+  a.vx -= nx * j / ma; a.vy -= ny * j / ma;
+  b.vx += nx * j / mb; b.vy += ny * j / mb;
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+
+  for (const b of boxes) {
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.x < 0) { b.x = 0; b.vx = Math.abs(b.vx); }
+    if (b.y < 0) { b.y = 0; b.vy = Math.abs(b.vy); }
+    if (b.x + b.w > W) { b.x = W - b.w; b.vx = -Math.abs(b.vx); }
+    if (b.y + b.h > H) { b.y = H - b.h; b.vy = -Math.abs(b.vy); }
+  }
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) collide(boxes[i], boxes[j]);
+
+  ctx.clearRect(0, 0, W, H);
+  for (const b of boxes) {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+  }
+  ctx.fillStyle = '#888';
+  ctx.font = '14px sans-serif';
+  ctx.fillText('Tap to add a box', 10, 20);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
